@@ -2,7 +2,7 @@
 
 Assistente de IA corporativo multi-modelo com **RAG seguro por RBAC**, integração via **MCP (Model Context Protocol)**, orquestração de agentes com **LangGraph**, **SSO corporativo (Keycloak)** e **Observabilidade/FinOps (Langfuse)**.
 
-> **Status do projeto:** Em desenvolvimento ativo — **Entrega 0 (Tarefa 0.1)** concluída (fundação do backend FastAPI, configuração tipada e suíte inicial de testes). Acompanhe o progresso detalhado na seção [Roadmap e Status de Implementação](#roadmap-e-status-de-implementação).
+> **Status do projeto:** Em desenvolvimento ativo — **Entrega 0 (Tarefas 0.1 e 0.2)** concluída (fundação do backend FastAPI, `PostgreSQL 16 + pgvector` via Docker Compose e CI inicial no GitHub Actions). Acompanhe o progresso detalhado na seção [Roadmap e Status de Implementação](#roadmap-e-status-de-implementação).
 
 ---
 
@@ -74,7 +74,7 @@ flowchart LR
 
 ## O que Já Está Implementado
 
-Atualmente o repositório contém a **fundação do backend (Entrega 0 — Tarefa 0.1)**:
+Atualmente o repositório contém a **fundação do backend e infraestrutura base (Entrega 0 — Tarefas 0.1 e 0.2)**:
 
 - **Estrutura modular do pacote `educorp`** em `backend/src/educorp/` com domínios isolados (`api`, `auth`, `db`, `llm`, `rag`, `guardrails`, `agent`, `observability`).
 - **Gerenciamento de dependências com `uv`** (`backend/pyproject.toml` e `backend/uv.lock`) para Python `>= 3.13`, com `fastapi`, `uvicorn[standard]`, `pydantic-settings`, `httpx2`, além de `pytest`, `pytest-asyncio` e `ruff` em `dev`.
@@ -82,6 +82,9 @@ Atualmente o repositório contém a **fundação do backend (Entrega 0 — Taref
 - **App Factory FastAPI** (`backend/src/educorp/main.py`) e **endpoint de liveness** `GET /health` (`backend/src/educorp/api/health.py`) retornando `{"status": "ok", "env": "..."}`.
 - **Teste unitário automatizado** (`backend/tests/test_health.py`) validando `GET /health` via `TestClient`.
 - **Padronização de ambiente e tipagem:** `py.typed` (PEP 561), `.gitignore` e `.vscode/settings.json`.
+- **Docker Compose base com `pgvector`** (`docker-compose.yml`): serviço `postgres` (`pgvector/pgvector:pg16`, container `educorp-postgres`) na porta `5432`, volume persistente `pgdata` e `healthcheck` com `pg_isready`.
+- **Inicialização de bancos e extensão vetorial** (`infra/postgres/init.sql`): ativa `CREATE EXTENSION IF NOT EXISTS vector` no banco `educorp` e cria os bancos isolados `keycloak` e `langfuse` na mesma instância.
+- **GitHub Actions CI** (`.github/workflows/ci.yml`): workflow em `push` para `main` e `pull_request` com Python `3.13` e `uv`, executando `uv sync --frozen || uv sync`, `uv run ruff check src tests` e `uv run pytest -m "not eval" -v`.
 
 ---
 
@@ -90,7 +93,7 @@ Atualmente o repositório contém a **fundação do backend (Entrega 0 — Taref
 | Entrega | Escopo | Status |
 | :--- | :--- | :---: |
 | **Entrega 0.1** | Fundação do repositório, `uv`, `src/` layout, `pydantic-settings`, FastAPI App Factory, `/health` e teste inicial | Concluído |
-| **Entrega 0.2** | `docker-compose.yml` base (`PostgreSQL 16 + pgvector`), `init.sql` (bancos `educorp`, `keycloak`, `langfuse`) e GitHub Actions CI (`ruff` + `pytest`) | Planejado |
+| **Entrega 0.2** | `docker-compose.yml` base (`PostgreSQL 16 + pgvector`), `init.sql` (bancos `educorp`, `keycloak`, `langfuse`) e GitHub Actions CI (`ruff` + `pytest`) | Concluído |
 | **Entrega 1** | **Autenticação Corporativa:** Keycloak em Docker (`profile auth`), realm `educorp` com roles/usuários reais, validação JWT via JWKS e dependências RBAC no FastAPI | Planejado |
 | **Entrega 2** | **Gateway Multi-Modelo:** LiteLLM Proxy (`profile llm`) roteando Gemini API + Ollama local com fallback automático, roteador de custo (`router.py`) e cliente desacoplado (`client.py`) | Planejado |
 | **Entrega 3** | **Pipeline RAG Seguro (`pgvector`):** corpus EduCorp, modelos SQLAlchemy async, chunker, ingestão/seed e retriever vetorial com filtro RBAC no `WHERE` SQL | Planejado |
@@ -108,16 +111,18 @@ Atualmente o repositório contém a **fundação do backend (Entrega 0 — Taref
 - **Gerenciador de Pacotes:** `uv` (`pyproject.toml` + `uv.lock`, build backend `hatchling`)
 - **Framework Web:** FastAPI + Uvicorn
 - **Configuração:** Pydantic Settings (`pydantic-settings`)
+- **Banco de Dados & Vetores:** PostgreSQL 16 + `pgvector` (`pgvector/pgvector:pg16`, bancos `educorp`, `keycloak` e `langfuse`)
+- **Infraestrutura & CI/CD:** Docker Compose e GitHub Actions (`ruff` + `pytest`)
 - **Testes e Qualidade:** `pytest`, `pytest-asyncio`, `httpx2`, `ruff`
 
 ### Planejada nas próximas entregas
-- **Banco de Dados & Vetores:** PostgreSQL 16 + `pgvector` (embeddings 768d) + SQLAlchemy (async) + `asyncpg`
+- **Camada de Dados & Embeddings:** SQLAlchemy (async), `asyncpg` e embeddings de 768 dimensões no `pgvector`
 - **Autenticação & Autorização:** Keycloak (OIDC / JWKS / RBAC)
 - **Gateway & Modelos de IA:** LiteLLM Proxy, Google Gemini API, Ollama (`llama3.2:3b`, `nomic-embed-text`)
 - **Orquestração & Ferramentas:** LangGraph, FastMCP (Model Context Protocol)
 - **Observabilidade & FinOps:** Langfuse (self-hosted)
 - **Frontend:** React + TypeScript + Vite
-- **Infraestrutura & CI/CD:** Docker Compose (com *profiles*), GitHub Actions
+- **Infraestrutura & CI/CD (Expansão):** *profiles* no Docker Compose (`auth`, `llm`, `observability`) e jobs de CI para `mcp-server` e frontend
 
 ---
 
@@ -149,8 +154,15 @@ O desenho do projeto prevê cobertura automatizada para cinco cenários crítico
 EduCorp-AI-Hub/
 ├── .env.example                       # Template de variáveis de ambiente
 ├── .gitignore
+├── .github/
+│   └── workflows/
+│       └── ci.yml                     # Pipeline CI (uv, ruff e pytest)
 ├── .vscode/
 │   └── settings.json                  # Configuração do interpretador e extraPaths
+├── docker-compose.yml                 # PostgreSQL 16 + pgvector
+├── infra/
+│   └── postgres/
+│       └── init.sql                   # Extensão vector e bancos keycloak/langfuse
 └── backend/
     ├── pyproject.toml                 # Dependências, pytest, ruff e hatchling
     ├── uv.lock                        # Lockfile determinístico do uv
@@ -179,6 +191,7 @@ EduCorp-AI-Hub/
 ### Pré-requisitos
 - Python `>= 3.13`
 - [`uv`](https://docs.astral.sh/uv/) instalado
+- Docker e Docker Compose
 
 ### Passos
 
@@ -189,23 +202,31 @@ cd EduCorp-AI-Hub
 cp .env.example .env
 ```
 
-2. **Instale as dependências do backend:**
+2. **Suba o PostgreSQL com `pgvector` e valide a inicialização:**
+```bash
+docker compose up -d postgres
+docker compose ps
+docker compose exec postgres psql -U educorp -d educorp -c "\dx"
+docker compose exec postgres psql -U educorp -d educorp -c "\l"
+```
+
+3. **Instale as dependências do backend:**
 ```bash
 uv sync --directory backend
 ```
 
-3. **Execute os testes unitários e o linter:**
+4. **Execute os testes unitários e o linter:**
 ```bash
-uv run --directory backend pytest -v
+uv run --directory backend pytest -m "not eval" -v
 uv run --directory backend ruff check src tests
 ```
 
-4. **Suba a API localmente:**
+5. **Suba a API localmente:**
 ```bash
 uv run --directory backend uvicorn educorp.main:app --reload --port 8000
 ```
 
-5. **Valide os endpoints:**
+6. **Valide os endpoints:**
 - Health check: `http://localhost:8000/health`
 - Documentação interativa (Swagger UI): `http://localhost:8000/docs`
 
